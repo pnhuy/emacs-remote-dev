@@ -33,6 +33,24 @@
       (should (equal (file-name-directory "/rdev:test:/a/b") "/rdev:test:/a/"))
       (should (equal (file-name-nondirectory "/rdev:test:/a/b") "b")))))
 
+(ert-deftest rdev-path-expand-tilde-non-essential-no-connect ()
+  "Expanding ~ under `non-essential' must not open a connection.
+`project-find-dir' expands every `file-name-history' entry that way."
+  (let ((attempts nil) (non-essential t))
+    (cl-letf (((symbol-function 'rdev--connect)
+               (lambda (h) (push h attempts) (signal 'rdev-ssh-error (list "stub")))))
+      (should (equal (expand-file-name "/rdev:h:~") "/rdev:h:~"))
+      (should (equal (expand-file-name "/rdev:h:~/d/") "/rdev:h:~/d/"))
+      (should (equal (expand-file-name "/rdev:h:/a/../b") "/rdev:h:/b"))
+      (should-not attempts))))
+
+(ert-deftest rdev-path-expand-tilde-non-essential-connected ()
+  "A live connection still resolves ~ under `non-essential'."
+  (rdev-test-with-server
+    (let ((non-essential t) (home (rdev--home "test")))
+      (should (equal (expand-file-name "/rdev:test:~/x")
+                     (concat "/rdev:test:" home "/x"))))))
+
 (ert-deftest rdev-path-handler-dispatch-fallthrough ()
   "Unhandled operations fall through to the native implementation."
   (should (equal (file-name-as-directory "/rdev:h:/a") "/rdev:h:/a/"))

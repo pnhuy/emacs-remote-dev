@@ -970,12 +970,20 @@ OPERATION is the file operation; ARGS are its arguments."
 (defun rdev--home (host) (rdev-conn-home (rdev--conn host)))
 
 (defun rdev--normalize (host local)
-  "Expand ~ and ./.. in remote LOCAL path on HOST."
-  (when (string-match "\\`~\\(/\\|\\'\\)" local)
-    (setq local (concat (rdev--home host) (substring local 1))))
-  (when (string= local "") (setq local (rdev--home host)))
-  (let ((file-name-handler-alist nil))
-    (expand-file-name local "/")))
+  "Expand ~ and ./.. in remote LOCAL path on HOST.
+Resolving ~ needs the remote home directory.  When `non-essential' is
+non-nil (e.g. `project-find-dir' expanding stale minibuffer history) and
+HOST is not already connected, the home is not worth a new connection:
+LOCAL is returned with its ~ (or emptiness) unexpanded."
+  (let ((needs-home (or (string-match-p "\\`~\\(/\\|\\'\\)" local)
+                        (string= local ""))))
+    (if (and needs-home non-essential (not (rdev--conn host t)))
+        local
+      (when (string-match "\\`~\\(/\\|\\'\\)" local)
+        (setq local (concat (rdev--home host) (substring local 1))))
+      (when (string= local "") (setq local (rdev--home host)))
+      (let ((file-name-handler-alist nil))
+        (expand-file-name local "/")))))
 
 (rdev-defop expand-file-name (name &optional dir)
   (let ((p (rdev--parse name)))
